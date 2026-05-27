@@ -1,0 +1,503 @@
+generator client {
+  provider   = "prisma-client-js"
+  engineType = "library"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+// ----------------------------------------------------------------------------
+// ENUMS
+// ----------------------------------------------------------------------------
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  BANNED
+}
+
+enum ProductStatus {
+  DRAFT
+  PUBLISHED
+  OUT_OF_STOCK
+  ARCHIVED
+  HIDDEN
+}
+
+enum LicenseStatus {
+  AVAILABLE
+  RESERVED
+  SOLD
+  EXPIRED
+  REVOKED
+  REFUNDED
+}
+
+enum OrderStatus {
+  PENDING_PAYMENT
+  PAID
+  PROCESSING
+  LICENSE_SENT
+  COMPLETED
+  CANCELLED
+  REFUND_REQUESTED
+  REFUNDED
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  EXPIRED
+  REFUNDED
+}
+
+enum PaymentMethod {
+  QRIS
+  VIRTUAL_ACCOUNT
+  EWALLET
+  BANK_TRANSFER
+  MANUAL_TRANSFER
+  WALLET
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  WAITING_CUSTOMER
+  RESOLVED
+  CLOSED
+}
+
+enum TicketCategory {
+  ACTIVATION
+  INVALID_KEY
+  PRODUCT_NOT_RECEIVED
+  PAYMENT_ISSUE
+  REFUND_REQUEST
+  GENERAL_INQUIRY
+}
+
+enum TicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum RefundStatus {
+  REQUESTED
+  APPROVED
+  REJECTED
+  COMPLETED
+}
+
+enum LicenseType {
+  PERSONAL
+  STUDENT
+  BUSINESS
+  TEAM
+  LIFETIME
+  MONTHLY
+  YEARLY
+  COMMERCIAL_USE
+}
+
+enum PlatformType {
+  WINDOWS
+  MACOS
+  ANDROID
+  IOS
+  WEB_APP
+  CHROME_EXTENSION
+  FIGMA
+  WORDPRESS
+  CLOUD_BASED
+}
+
+// ----------------------------------------------------------------------------
+// MODELS
+// ----------------------------------------------------------------------------
+
+model User {
+  id             String         @id @default(cuid())
+  email          String         @unique
+  password       String
+  name           String
+  phone          String?
+  status         UserStatus     @default(ACTIVE)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  deletedAt      DateTime?      // Soft delete
+
+  userRoles           UserRole[]
+  cart                Cart?
+  orders              Order[]
+  reviews             ProductReview[]
+  wishlist            Wishlist[]
+  supportTickets      SupportTicket[]
+  ticketReplies       TicketReply[]
+  auditLogs           AuditLog[]
+  preferences         UserPreference?
+  recommendations     ProductRecommendation[]
+}
+
+model Role {
+  id          String     @id @default(cuid())
+  name        String     @unique
+  description String?
+  
+  userRoles   UserRole[]
+}
+
+model UserRole {
+  id        String   @id @default(cuid())
+  userId    String
+  roleId    String
+  
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role      Role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, roleId])
+}
+
+model Vendor {
+  id          String    @id @default(cuid())
+  name        String
+  description String?   @db.Text
+  websiteUrl  String?
+  email       String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  products    Product[]
+}
+
+model Category {
+  id          String    @id @default(cuid())
+  name        String
+  slug        String    @unique
+  description String?   @db.Text
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  products    Product[]
+}
+
+model Product {
+  id              String         @id @default(cuid())
+  name            String
+  slug            String         @unique
+  shortDescription String        @db.Text
+  description     String         @db.Text
+  price           Decimal        @db.Decimal(10, 2)
+  compareAtPrice  Decimal?       @db.Decimal(10, 2)
+  costPrice       Decimal?       @db.Decimal(10, 2)
+  stock           Int            @default(0)
+  soldCount       Int            @default(0)
+  ratingAverage   Float          @default(0)
+  ratingCount     Int            @default(0)
+  licenseType     LicenseType
+  durationDays    Int?           // null for lifetime
+  platform        PlatformType
+  badge           String?
+  status          ProductStatus  @default(DRAFT)
+  activationGuide String?        @db.Text
+  legalNote       String?        @db.Text
+  categoryId      String
+  vendorId        String?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  deletedAt       DateTime?      // Soft delete
+
+  category        Category       @relation(fields: [categoryId], references: [id])
+  vendor          Vendor?        @relation(fields: [vendorId], references: [id])
+  images          ProductImage[]
+  faqs            ProductFAQ[]
+  reviews         ProductReview[]
+  licenseKeys     LicenseKey[]
+  wishlistedBy    Wishlist[]
+  bundleItems     BundleItem[]
+  cartItems       CartItem[]
+  orderItems      OrderItem[]
+  recommendations ProductRecommendation[]
+  supportTickets  SupportTicket[]
+}
+
+model ProductImage {
+  id        String   @id @default(cuid())
+  productId String
+  url       String
+  isPrimary Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+}
+
+model ProductFAQ {
+  id        String   @id @default(cuid())
+  productId String
+  question  String
+  answer    String   @db.Text
+  createdAt DateTime @default(now())
+
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+}
+
+model ProductReview {
+  id        String   @id @default(cuid())
+  productId String
+  userId    String
+  rating    Int
+  comment   String?  @db.Text
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model LicenseKey {
+  id          String        @id @default(cuid())
+  productId   String
+  keyValue    String        @unique
+  maskedKey   String
+  status      LicenseStatus @default(AVAILABLE)
+  expiredAt   DateTime?
+  soldAt      DateTime?
+  orderItemId String?       @unique
+  notes       String?       @db.Text
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  deletedAt   DateTime?     // Soft delete
+
+  product     Product       @relation(fields: [productId], references: [id])
+  orderItem   OrderItem?    @relation(fields: [orderItemId], references: [id])
+}
+
+model Cart {
+  id        String     @id @default(cuid())
+  userId    String     @unique
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items     CartItem[]
+}
+
+model CartItem {
+  id        String   @id @default(cuid())
+  cartId    String
+  productId String
+  quantity  Int      @default(1)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  cart      Cart     @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+}
+
+model Order {
+  id               String       @id @default(cuid())
+  orderNumber      String       @unique
+  userId           String
+  subtotal         Decimal      @db.Decimal(10, 2)
+  discountTotal    Decimal      @db.Decimal(10, 2) @default(0)
+  taxTotal         Decimal      @db.Decimal(10, 2) @default(0)
+  grandTotal       Decimal      @db.Decimal(10, 2)
+  status           OrderStatus  @default(PENDING_PAYMENT)
+  promoCodeId      String?
+  customerName     String
+  customerEmail    String
+  customerWhatsapp String?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+  deletedAt        DateTime?    // Soft delete
+
+  user             User         @relation(fields: [userId], references: [id])
+  promoCode        PromoCode?   @relation(fields: [promoCodeId], references: [id])
+  items            OrderItem[]
+  payment          Payment?
+  invoice          Invoice?
+  supportTickets   SupportTicket[]
+  refundRequests   RefundRequest[]
+}
+
+model OrderItem {
+  id        String   @id @default(cuid())
+  orderId   String
+  productId String
+  price     Decimal  @db.Decimal(10, 2)
+  quantity  Int      @default(1)
+  subtotal  Decimal  @db.Decimal(10, 2)
+
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product   Product  @relation(fields: [productId], references: [id])
+  licenseKey LicenseKey? // Defined on LicenseKey model
+}
+
+model Payment {
+  id            String        @id @default(cuid())
+  orderId       String        @unique
+  amount        Decimal       @db.Decimal(10, 2)
+  method        PaymentMethod
+  status        PaymentStatus @default(PENDING)
+  transactionId String?
+  paymentUrl    String?
+  paidAt        DateTime?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  order         Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+}
+
+model Invoice {
+  id          String   @id @default(cuid())
+  orderId     String   @unique
+  invoiceNumber String @unique
+  pdfUrl      String?
+  createdAt   DateTime @default(now())
+
+  order       Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+}
+
+model PromoCode {
+  id             String   @id @default(cuid())
+  code           String   @unique
+  discountAmount Decimal? @db.Decimal(10, 2)
+  discountPercent Float?
+  maxUses        Int?
+  usedCount      Int      @default(0)
+  validFrom      DateTime?
+  validUntil     DateTime?
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  orders         Order[]
+}
+
+model Wishlist {
+  id        String   @id @default(cuid())
+  userId    String
+  productId String
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, productId])
+}
+
+model SupportTicket {
+  id        String       @id @default(cuid())
+  userId    String
+  orderId   String?
+  productId String?
+  subject   String
+  category  TicketCategory
+  priority  TicketPriority @default(MEDIUM)
+  status    TicketStatus @default(OPEN)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  order     Order?        @relation(fields: [orderId], references: [id])
+  product   Product?      @relation(fields: [productId], references: [id])
+  replies   TicketReply[]
+}
+
+model TicketReply {
+  id          String   @id @default(cuid())
+  ticketId    String
+  userId      String
+  message     String   @db.Text
+  attachment  String?
+  isInternal  Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  ticket    SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  user      User          @relation(fields: [userId], references: [id])
+}
+
+model Bundle {
+  id          String       @id @default(cuid())
+  name        String
+  slug        String       @unique
+  description String?      @db.Text
+  price       Decimal      @db.Decimal(10, 2)
+  isActive    Boolean      @default(true)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  items       BundleItem[]
+}
+
+model BundleItem {
+  id        String   @id @default(cuid())
+  bundleId  String
+  productId String
+
+  bundle    Bundle   @relation(fields: [bundleId], references: [id], onDelete: Cascade)
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([bundleId, productId])
+}
+
+model RefundRequest {
+  id        String       @id @default(cuid())
+  orderId   String
+  reason    String       @db.Text
+  status    RefundStatus @default(REQUESTED)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  order     Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  title     String
+  message   String   @db.Text
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  action    String
+  entity    String
+  entityId  String?
+  details   String?  @db.Text
+  ipAddress String?
+  createdAt DateTime @default(now())
+
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+}
+
+model UserPreference {
+  id              String  @id @default(cuid())
+  userId          String  @unique
+  emailNewsletter Boolean @default(true)
+  smsNotification Boolean @default(false)
+  theme           String  @default("light")
+  language        String  @default("id")
+
+  user            User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model ProductRecommendation {
+  id        String   @id @default(cuid())
+  userId    String
+  productId String
+  score     Float    @default(0)
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, productId])
+}
